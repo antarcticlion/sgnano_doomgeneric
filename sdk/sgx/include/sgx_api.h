@@ -19,7 +19,8 @@
 #include "sgx_overlay.h"                       // オーバーレイの型（ABI 4.1。SDK の部品 sgx_overlay.c と同じもの）
 
 #define SGX_ABI_MAJOR 5
-#define SGX_ABI_MINOR 19                         // 5.19（2026-11-24）: task_create_core0 / core_id（Core 0 サブタスク起動・コア識別、sgx_task_info_t.core）
+#define SGX_ABI_MINOR 20                         // 5.20（2026-11-28）: set_mode の印 SGX_MODE_LR_FIXED（ローレゾ面をパターン 16KB・パレット 8 本の決まった大きさで開く。表は 5.19 と同じ）
+                                                 // 5.19（2026-11-24）: task_create_core0 / core_id（Core 0 サブタスク起動・コア識別、sgx_task_info_t.core）
                                                  // 5.18（2026-11-24）: fb_release / fb_acquire（モード 2 FB の動的解放・再確保）
                                                  // 5.17（2026-11-24）: core_stat（Core 0/1 の余裕度・稼働率・描画統計）
                                                  // 5.16（2026-11-22）: progress_box の印 SGX_PB_PREPARING（バーの上に「準備中...」をブリンクで。表は 5.15 と同じ）
@@ -153,6 +154,9 @@ enum {
                                                  // ビットマップ）を閉じて SRAM を返す（無ければプログラムの終わりまで開いたまま）。また開くと中身は消えている
 #define SGX_MODE_LR_ONE_BG 0x4000                // set_mode に足す（5.15、2026-11-20）: ローレゾ面を BG 1 面（BG0 だけ）で開く。マップの 8KB の SRAM が空く
                                                  // （cpubench: ローレゾ面とテキスト面を出したまま倍精度の配列 82KB を SRAM に取るため）
+#define SGX_MODE_LR_FIXED 0x8000                 // set_mode に足す（5.20、2026-11-28）: ローレゾ面をパターン 16KB（256 タイル）・パレット 8 本の決まった大きさで開く。
+                                                 // 印が無いとき（と SGX_MODE_LR_SMALL）は、空いていれば大きく取る（128KB まで）。SRAM の空きに左右されない形で
+                                                 // 測りたいとき（CPU パワーの計測）や、SRAM をほかへ回したいときに。BG の面の数は SGX_MODE_LR_ONE_BG で決まる
 #define SGX_MODE_FREQ_31K 0x00000u               // set_mode に足す（5.17、2026-11-24）: 31kHz（既定）
 #define SGX_MODE_FREQ_24K 0x10000u               // set_mode に足す（5.17、2026-11-24）: 24kHz（PC-98 基準、640x400 / 320x200 x2）
 #define SGX_MODE_FREQ_15K 0x20000u               // set_mode に足す（5.17、2026-11-24）: 15kHz（RGB モニタ向け、水平 15.75kHz）
