@@ -19,7 +19,8 @@
 #include "sgx_overlay.h"                       // オーバーレイの型（ABI 4.1。SDK の部品 sgx_overlay.c と同じもの）
 
 #define SGX_ABI_MAJOR 5
-#define SGX_ABI_MINOR 20                         // 5.20（2026-11-28）: set_mode の印 SGX_MODE_LR_FIXED（ローレゾ面をパターン 16KB・パレット 8 本の決まった大きさで開く。表は 5.19 と同じ）
+#define SGX_ABI_MINOR 21                         // 5.21（2026-11-29、α3）: ローレゾ面の BG 3・4 面（set_mode の SGX_MODE_LR_BG3 / BG4）・面ごとの表示とスクロール lr_bg_set / lr_bg_get・オブジェクトの優先度 5 段階（attr の bit15 SGX_LR_OBJ_PRI_EXT）
+                                                 // 5.20（2026-11-28）: set_mode の印 SGX_MODE_LR_FIXED（ローレゾ面をパターン 16KB・パレット 8 本の決まった大きさで開く。表は 5.19 と同じ）
                                                  // 5.19（2026-11-24）: task_create_core0 / core_id（Core 0 サブタスク起動・コア識別、sgx_task_info_t.core）
                                                  // 5.18（2026-11-24）: fb_release / fb_acquire（モード 2 FB の動的解放・再確保）
                                                  // 5.17（2026-11-24）: core_stat（Core 0/1 の余裕度・稼働率・描画統計）
@@ -157,6 +158,8 @@ enum {
 #define SGX_MODE_LR_FIXED 0x8000                 // set_mode に足す（5.20、2026-11-28）: ローレゾ面をパターン 16KB（256 タイル）・パレット 8 本の決まった大きさで開く。
                                                  // 印が無いとき（と SGX_MODE_LR_SMALL）は、空いていれば大きく取る（128KB まで）。SRAM の空きに左右されない形で
                                                  // 測りたいとき（CPU パワーの計測）や、SRAM をほかへ回したいときに。BG の面の数は SGX_MODE_LR_ONE_BG で決まる
+#define SGX_MODE_LR_BG3 0x40000u                 // set_mode に足す（5.21、2026-11-29）: ローレゾ面を BG 3 面（BG0〜BG2）で開く。マップが 8KB 増える
+#define SGX_MODE_LR_BG4 0x80000u                 // set_mode に足す（5.21）: BG 4 面（BG0〜BG3）で開く。マップが 16KB 増える。ONE_BG と同時なら 1 面
 #define SGX_MODE_FREQ_31K 0x00000u               // set_mode に足す（5.17、2026-11-24）: 31kHz（既定）
 #define SGX_MODE_FREQ_24K 0x10000u               // set_mode に足す（5.17、2026-11-24）: 24kHz（PC-98 基準、640x400 / 320x200 x2）
 #define SGX_MODE_FREQ_15K 0x20000u               // set_mode に足す（5.17、2026-11-24）: 15kHz（RGB モニタ向け、水平 15.75kHz）
@@ -182,6 +185,11 @@ enum {
 #define SGX_LR_ME_TILES 1024u                    // BG から指せるタイルの数（オブジェクトはパターン全体）
 #define SGX_LR_ME_PALS  16u                      // BG から指せるパレットの数（オブジェクトは lr_palettes() 本）
 #define SGX_LR_OBJ_SHOW 0x4000u                  // obj.attr: bit0-7 高さ-1、bit8-9 幅（0=8 1=16 2=32 3=64）、bit10-11 優先度、bit12 横反転、bit13 縦反転、bit14 表示
+// 【5.21、2026-11-29】優先度は 5 段階（0〜4、数が大きいほど手前）。bit15 = 拡張の印: 立っていれば優先度は 3 + bit10-11（0 -> 3、1 -> 4、2・3 は描画しない）。
+// 立っていなければ従来どおり 0〜2（3 は描画しない）。重ねる順は T = max(面数, 2) として、手前から
+// 「優先度 T 以上（大きい順）-> BG0 -> 優先度 T-1 -> BG1 -> … -> BG(T-1) -> 優先度 0」。面数 2 以下は今までと同じ並びの一番手前に 3・4
+#define SGX_LR_OBJ_PRI_EXT 0x8000u
+#define SGX_LR_MAX_PLANES  4
 typedef struct { int16_t x, y; uint16_t pattern, attr; uint32_t attr2; } sgx_lr_obj_t;
 typedef struct { bool bg[2], obj; uint16_t sx[2], sy[2]; } sgx_lr_ctrl_t;
 
@@ -1036,6 +1044,11 @@ struct sgx_api {
     sgx_task_t *(*task_create_core0)(void (*fn)(void *arg), void *arg, uint32_t stack_bytes, bool sram_stack, const char *name);
     unsigned (*core_id)(void);
     void     (*core_stat_sub)(uint32_t *sub_pct_x10, uint32_t *sub_us);   // Core 0 サブタスク稼働率（% x 10）・実行時間（µs）
+    // ---- 5.21（2026-11-29、α3）: ローレゾ面の BG 0〜3 の表示とスクロール ----
+    // lr_ctrl() の影（BG0・BG1 だけの決まった形）と同じ影に書く。BG2・BG3 はこの口でだけ触る。反映は lr_commit()。
+    // lr_map(plane)・raster_lowres(y, plane, …)・raster_wave(plane, …) も plane 0〜3 を受ける（面数を超えたものは無視）
+    bool     (*lr_bg_set)(int plane, bool enable, uint16_t sx, uint16_t sy);
+    bool     (*lr_bg_get)(int plane, bool *enable, uint16_t *sx, uint16_t *sy);
 };
 
 // ---- 圧縮と書庫（5.12）----
