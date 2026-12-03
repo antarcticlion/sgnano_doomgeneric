@@ -20,7 +20,8 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    31 // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
+    32 // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
+        // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
         // 5.30（2026-12-03、α3）: IME の候補をアプリが自分で描く口（ime_candidate_* / ime_preedit）
         // 5.28（2026-12-02、α3）: gfx_text_texture（文字の本体を画像で塗る。RGB555 だけ）
         // 5.27（2026-12-02、α3）: gfx_text_shadow（文字の影。向き・距離・色・強さ）
@@ -1448,6 +1449,13 @@ struct sgx_api {
     // 範囲外は 0 に倒す。get は設定した値（次のフレームの値）を返す。
     void (*lr_m7_set_plane)(int plane);
     int (*lr_m7_get_plane)(void);
+
+    // ---- 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小 ----
+    // rot は 0..239（240..255 は 0 と同じ。1 段 1.5 度、画面では時計回り）。
+    // scale は 16 ビット 2 の補数（0 = 1 倍、-32768 = 1/512、32767 = 512）。
+    // 回転の中心はオブジェクトの中央。obj.attr2 の bit6-13 / bit14-29 を使う。
+    void (*lr_obj_set_transform)(int i, unsigned rot8, int scale16);
+    void (*lr_obj_get_transform)(int i, unsigned *rot8, int *scale16);
 };
 
 // ---- 圧縮と書庫（5.12）----
