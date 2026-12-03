@@ -20,7 +20,8 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    30 // 5.30（2026-12-03、α3）: IME の候補をアプリが自分で描く口（ime_candidate_* / ime_preedit）
+    31 // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
+        // 5.30（2026-12-03、α3）: IME の候補をアプリが自分で描く口（ime_candidate_* / ime_preedit）
         // 5.28（2026-12-02、α3）: gfx_text_texture（文字の本体を画像で塗る。RGB555 だけ）
         // 5.27（2026-12-02、α3）: gfx_text_shadow（文字の影。向き・距離・色・強さ）
         // 5.26（2026-12-02、α3）: gfx_text_outline（文字の縁取り。色と太さ）
@@ -1441,6 +1442,12 @@ struct sgx_api {
     int (*ime_select_candidate)(int index);
     bool (*ime_converting)(void);
     const char *(*ime_preedit)(void); // 組成中の文字（変換中は選択候補）
+
+    // ---- 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ ----
+    // plane は 0〜3（既定 0 = BG0）。lr_m7_commit() で次のフレームの頭に切り替わる。
+    // 範囲外は 0 に倒す。get は設定した値（次のフレームの値）を返す。
+    void (*lr_m7_set_plane)(int plane);
+    int (*lr_m7_get_plane)(void);
 };
 
 // ---- 圧縮と書庫（5.12）----
