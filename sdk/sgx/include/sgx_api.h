@@ -26,6 +26,7 @@
         // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
         // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
         // 5.30（2026-12-03、α3）: IME の候補をアプリが自分で描く口（ime_candidate_* / ime_preedit）
+        // 5.29（2026-12-02、α3）: gfx_text_rotate（文字の回転。8 ビット 0..239、1.5 度ずつ。モード 2・3・4・7）
         // 5.28（2026-12-02、α3）: gfx_text_texture（文字の本体を画像で塗る。RGB555 だけ）
         // 5.27（2026-12-02、α3）: gfx_text_shadow（文字の影。向き・距離・色・強さ）
         // 5.26（2026-12-02、α3）: gfx_text_outline（文字の縁取り。色と太さ）
@@ -183,9 +184,9 @@ enum {
     SGX_MODE_LR = 6,         // ローレゾだけ
     SGX_MODE_TEXT_BM8 = 7,   // テキスト（25 行）+ 320x200x8 のビットマップ
     SGX_MODE_TEXT_LR_M7 =
-        8, // テキスト + ローレゾ + M7（BG0 をアフィン面。5.22）
+        8, // テキスト + ローレゾ + M7（BG0 をアフィン面。5.23）
     SGX_MODE_LR_M7 =
-        9, // ローレゾ + M7（テキストなし。15kHz ネイティブも。5.22）
+        9, // ローレゾ + M7（テキストなし。15kHz ネイティブも。5.23）
 };
 #define SGX_MODE_NO_TEXT                                                       \
     0x100 // set_mode に足す: テキスト面を開かない・閉じる（SRAM が約 52KB 空く。ビットマップの 2 枚の面などに）
@@ -245,8 +246,8 @@ enum {
     1024u // BG から指せるタイルの数（オブジェクトはパターン全体）
 #define SGX_LR_ME_PALS                                                         \
     16u // BG から指せるパレットの数（オブジェクトは lr_palettes() 本）
-#define SGX_LR_M7_WRAP 0        // 5.22: M7 の範囲外は繰り返す
-#define SGX_LR_M7_TRANSPARENT 1 // 5.22: M7 の範囲外は透過
+#define SGX_LR_M7_WRAP 0        // 5.23: M7 の範囲外は繰り返す
+#define SGX_LR_M7_TRANSPARENT 1 // 5.23: M7 の範囲外は透過
 #define SGX_LR_OBJ_SHOW                                                        \
     0x4000u // obj.attr: bit0-7 高さ-1、bit8-9 幅（0=8 1=16 2=32 3=64）、bit10-11 優先度、bit12 横反転、bit13 縦反転、bit14 表示
 // 【5.21、2026-11-29】優先度は 5 段階（0〜4、数が大きいほど手前）。bit15 = 拡張の印: 立っていれば優先度は 3 + bit10-11（0 -> 3、1 -> 4、2・3 は描画しない）。
@@ -1470,7 +1471,9 @@ struct sgx_api {
 
     // ---- 5.33（2026-12-04、α3）: PDF のベクタ文字 ----
     // t のフォント（gfx_font_file で読み込んだもの）のグリフ番号・寸法・送り幅と、
-    // PDF に埋め込むサブセット TTF を作る口。グリフ番号は元のフォントのまま。
+    // PDF に埋め込むサブセット TTF を作る口。gfx_font_gids の番号は元のフォントのまま。
+    // gfx_font_subset は使う字だけを 0..N-1 に振り直したコンパクトな TTF を作る（番号は渡した gids の
+    // 重ならない並びの順。合成グリフの参照先は後ろに足す）。TrueType（glyf）のフォントだけ（CFF は 0）
     uint32_t (*gfx_font_gids)(int t, const char *utf8, uint32_t len,
                               uint16_t *gids, uint32_t max);
     bool (*gfx_font_metrics)(int t, sgx_font_metrics_t *o);
