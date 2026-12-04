@@ -20,7 +20,9 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    32 // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
+    34 // 5.34（2026-12-04、α3）: core_stat_wait（Core 0 がペアの中で FB の取得を待った割合・時間）
+        // 5.33（2026-12-04、α3）: PDF のベクタ文字（gfx_font_gids / gfx_font_metrics / gfx_font_advance / gfx_font_subset）
+        // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
         // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
         // 5.30（2026-12-03、α3）: IME の候補をアプリが自分で描く口（ime_candidate_* / ime_preedit）
         // 5.28（2026-12-02、α3）: gfx_text_texture（文字の本体を画像で塗る。RGB555 だけ）
@@ -141,6 +143,14 @@ struct sgx_arc_entry;
 struct sgx_arc_cb; // 5.12 の圧縮と書庫（定義は表の後ろ）
 typedef struct sgx_api sgx_api_t;
 typedef int (*sgx_entry_t)(const sgx_api_t *api, int argc, char **argv);
+
+// 5.33（2026-12-04、α3）: フォントの寸法（PDF の FontDescriptor 用。font units）
+typedef struct {
+    int32_t upem;    // unitsPerEm
+    int32_t ascent;  // hhea ascender
+    int32_t descent; // hhea descender
+    int32_t xmin, ymin, xmax, ymax; // head の bbox
+} sgx_font_metrics_t;
 
 typedef struct {
     uint32_t magic; // SGX_MAGIC
@@ -1456,6 +1466,20 @@ struct sgx_api {
     // 回転の中心はオブジェクトの中央。obj.attr2 の bit6-13 / bit14-29 を使う。
     void (*lr_obj_set_transform)(int i, unsigned rot8, int scale16);
     void (*lr_obj_get_transform)(int i, unsigned *rot8, int *scale16);
+
+    // ---- 5.33（2026-12-04、α3）: PDF のベクタ文字 ----
+    // t のフォント（gfx_font_file で読み込んだもの）のグリフ番号・寸法・送り幅と、
+    // PDF に埋め込むサブセット TTF を作る口。グリフ番号は元のフォントのまま。
+    uint32_t (*gfx_font_gids)(int t, const char *utf8, uint32_t len,
+                              uint16_t *gids, uint32_t max);
+    bool (*gfx_font_metrics)(int t, sgx_font_metrics_t *o);
+    uint16_t (*gfx_font_advance)(int t, uint16_t gid);
+    uint32_t (*gfx_font_subset)(int t, const uint16_t *gids, uint32_t ngids,
+                                uint8_t *dst, uint32_t cap);
+    // ---- 5.34（2026-12-04、α3）: Core 0 の取得の待ち ----
+    // 直近 1 秒に Core 0 がペアの中で PSRAM の FB からの取得を待った割合（% x 10）と
+    // 時間（µs）。core_stat の busy（描く時間だけ）には入らない（docs/sgx_abi.md §5.46）
+    void (*core_stat_wait)(uint32_t *wait_pct_x10, uint32_t *wait_us);
 };
 
 // ---- 圧縮と書庫（5.12）----
