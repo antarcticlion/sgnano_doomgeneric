@@ -20,7 +20,8 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    34 // 5.34（2026-12-04、α3）: core_stat_wait（Core 0 がペアの中で FB の取得を待った割合・時間）
+    35 // 5.35（2026-12-04、α3）: IME の文節と、キーが動かしている候補の窓の並び（ime_bunsetsu_* / ime_view_*）
+        // 5.34（2026-12-04、α3）: core_stat_wait（Core 0 がペアの中で FB の取得を待った割合・時間）
         // 5.33（2026-12-04、α3）: PDF のベクタ文字（gfx_font_gids / gfx_font_metrics / gfx_font_advance / gfx_font_subset）
         // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
         // 5.31（2026-12-03、α3）: M7 のアフィン面を BG0〜3 から選ぶ lr_m7_set_plane / lr_m7_get_plane
@@ -1480,7 +1481,25 @@ struct sgx_api {
     // 直近 1 秒に Core 0 がペアの中で PSRAM の FB からの取得を待った割合（% x 10）と
     // 時間（µs）。core_stat の busy（描く時間だけ）には入らない（docs/sgx_abi.md §5.46）
     void (*core_stat_wait)(uint32_t *wait_pct_x10, uint32_t *wait_us);
+    // ---- 5.35（2026-12-04、α3）: IME の文節と候補の窓（docs/sgx_abi.md §5.47）----
+    // ime_key はファイラーと同じ候補の窓の操作を先に通す（Space で文節に分けて先頭の文節を選ぶ・↑↓ で
+    // 候補・Enter で次の文節・Shift+← / → で文節の右端をかな 1 字ずつ動かす・「→→→」で大きな窓）。
+    // 5.30 の ime_candidate_* は文全体の候補なので、自分で窓を描くアプリはこちらを読む。
+    // ime_bunsetsu_count: 変換中の文節の数（変換前・予測は 0）。ime_bunsetsu_selected: 選んでいる文節（-1 = 文全体）。
+    // ime_bunsetsu_text: 文節 i のいまの表記。ime_view_*: キーが動かしているのと同じ候補の並び
+    // （文節を選んでいればその文節の候補）。ime_view_window: 0 = 窓なし、1 = ふだんの窓（SGX_IME_SMALL_N 個ずつ、
+    // 続きがあれば「→→→」）、2 = 「→→→」を選んでいる、3 = 大きな窓（SGX_IME_BIG_N 個ずつ・2 列 x 8 行）
+    int (*ime_bunsetsu_count)(void);
+    int (*ime_bunsetsu_selected)(void);
+    const char *(*ime_bunsetsu_text)(int index);
+    int (*ime_view_count)(void);
+    const char *(*ime_view_item)(int index);
+    int (*ime_view_selected)(void);
+    int (*ime_view_select)(int index);
+    int (*ime_view_window)(void);
 };
+#define SGX_IME_SMALL_N 5 // 5.35: ふだんの候補の窓の数
+#define SGX_IME_BIG_N 16  // 5.35: 大きな窓の 1 ページ（2 列 x 8 行）
 
 // ---- 圧縮と書庫（5.12）----
 enum {
