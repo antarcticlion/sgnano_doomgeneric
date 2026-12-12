@@ -20,7 +20,15 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    35 // 5.35（2026-12-04、α3）: IME の文節と、キーが動かしている候補の窓の並び（ime_bunsetsu_* / ime_view_*）
+    42 // 5.42（2026-12-12、α4）: POSIX IPC に倣う共有メモリ・メッセージキュー・名前つきセマフォ・ミューテックス（ipc_*）
+        // 5.41（2026-12-12、α4）: 文字選択ダイアログ char_select と、字の異体字の一覧 gfx_font_ivs
+        // 5.40（2026-12-09、α4）: sjis_to_ucs（Shift_JIS の 2 バイト文字を Unicode へ）
+        // 5.39（2026-12-08、α4）: fb_acquire_ex（FB をモードの大きさで確保。モード 3 = 300KB、モード 4 = 150KB）
+        // 5.38（2026-12-07、α4）: set_mode の印 SGX_MODE_BM240（モード 7 のビットマップを 320x240x8 にする。表は 5.37 と同じ）
+        // 5.37（2026-12-06、α4）: 共通ファイル選択ダイアログ（file_select）
+        // 5.36（2026-12-05、α3）: 画像の書き出し・EXIF・変形（gfx_image_save / gfx_image_exif / gfx_image_xform）。
+        // 読みに WebP、gfx_image_load の fmt に SGX_GFX_LOAD_NO_ORIENT（EXIF の向きを直さない）
+        // 5.35（2026-12-04、α3）: IME の文節と、キーが動かしている候補の窓の並び（ime_bunsetsu_* / ime_view_*）
         // 5.34（2026-12-04、α3）: core_stat_wait（Core 0 がペアの中で FB の取得を待った割合・時間）
         // 5.33（2026-12-04、α3）: PDF のベクタ文字（gfx_font_gids / gfx_font_metrics / gfx_font_advance / gfx_font_subset）
         // 5.32（2026-12-03、α3）: オブジェクトの回転・拡大縮小（lr_obj_set_transform / lr_obj_get_transform）
@@ -143,6 +151,23 @@ struct sgx_macro_sheet; // 5.10 の表計算のマクロ（下で定義）
 struct sgx_progress;    // 5.11 の progress_box（定義は表の後ろ）
 struct sgx_arc_entry;
 struct sgx_arc_cb; // 5.12 の圧縮と書庫（定義は表の後ろ）
+// 5.36: EXIF（gfx_image_exif）
+typedef struct {
+    bool present;          // EXIF があった
+    uint16_t orientation;  // 1〜8（0 = 無い）
+    uint16_t flash;        // Flash の値
+    char make[32], model[48], software[48];
+    char datetime[20], datetime_original[20]; // "YYYY:MM:DD HH:MM:SS"
+    uint32_t exposure_num, exposure_den;      // 露出時間（秒 = num / den）
+    uint32_t fnumber_num, fnumber_den;        // F 値
+    uint32_t focal_num, focal_den;            // 焦点距離（mm）
+    uint32_t iso;
+    int32_t width, height;                    // PixelXDimension / YDimension
+    bool has_gps;
+    int32_t latitude_e7, longitude_e7;        // 1e-7 度（南・西は負）
+    int32_t altitude_cm;
+} sgx_exif_t;
+
 typedef struct sgx_api sgx_api_t;
 typedef int (*sgx_entry_t)(const sgx_api_t *api, int argc, char **argv);
 
@@ -215,6 +240,11 @@ enum {
     0x80000u // set_mode に足す（5.21）: BG 4 面（BG0〜BG3）で開く。マップが 16KB 増える。ONE_BG と同時なら 1 面
 #define SGX_MODE_LR_256                                                        \
     0x100000u // set_mode に足す（5.22、2026-11-29）: モード 6 のローレゾ面を 256x224 にする（31kHz 640x480 タイミングのまま HSYNC を止めずに中央 512x448 表示。15kHz は 256x224 ネイティブ。24kHz はエラー）
+#define SGX_MODE_BM240                                                         \
+    0x200000u // set_mode に足す（5.38、2026-12-07）: モード 7 のビットマップを 320x240x8（1 枚 76,800 B）にする。
+        // 31kHz の 640x480 の全画面に縦横 2 倍で出す（rg_bm8_top = 0、480 ライン）。SGX_MODE_NO_TEXT と組み合わせ、
+        // 2 枚（153,600 B）を要求し、取れなければ 1 枚で開く。テキストを出すときは 30 行の面で 1 枚。24kHz はエラー。
+        // 5.37 以前のファームはこの印を無視する（320x200 のまま）。sgx_api_t.abi_minor >= 38 で確かめる
 #define SGX_MODE_FREQ_31K                                                      \
     0x00000u // set_mode に足す（5.17、2026-11-24）: 31kHz（既定）
 #define SGX_MODE_FREQ_24K                                                      \
@@ -230,6 +260,8 @@ enum {
 #define SGX_FB_H 480
 #define SGX_BM_W 320
 #define SGX_BM_H 200
+#define SGX_BM240_W 320 // SGX_MODE_BM240 のビットマップの大きさ（5.38、2026-12-07）
+#define SGX_BM240_H 240
 #define SGX_LR_W 320
 #define SGX_LR_H 240
 #define SGX_LR_OBJS 128
@@ -414,6 +446,11 @@ enum { // 誤り（src/ruby/rbfs.h と同じ並び）
     SGX_EMACRO,    // 5.10: マクロの構文・実行の誤り（文は macro_run の err）
     SGX_EDATA,     // 5.12: 圧縮されたものが壊れている（CRC の不一致など）
     SGX_ECANCELED, // 5.12: 止めた（stop_requested・tick が false）
+    SGX_ETIMEDOUT, // 5.42: 時間切れ（待たない呼び方で、すぐには取れなかった）
+    SGX_EBADF,     // 5.42: 口（ハンドル）が無い・閉じた・種類が違う
+    SGX_EMSGSIZE,  // 5.42: 1 通が大きすぎる・受け場が小さい
+    SGX_EPERM,     // 5.42: 持っていないミューテックスを返した
+    SGX_EINTR,     // 5.42: 待っている間にシグナルが届いた
 };
 #define SGX_ATTR_RO 0x01u
 #define SGX_ATTR_HID 0x02u
@@ -596,6 +633,27 @@ typedef struct sgx_queue sgx_queue_t;
 typedef struct sgx_socket sgx_socket_t; // TCP / TLS のソケット（ABI 1.7）
 #define SGX_WAIT_FOREVER                                                       \
     0xFFFFFFFFu // 待つ関数の timeout_us に（止める頼みが来れば、待っている所で止まる）
+
+// 5.42: POSIX IPC（ipc_*）
+#define SGX_IPC_SHM 1
+#define SGX_IPC_MQ 2
+#define SGX_IPC_SEM 3
+#define SGX_IPC_MUTEX 4
+#define SGX_IPC_CREAT 1u
+#define SGX_IPC_EXCL 2u
+typedef struct {
+    uint32_t maxmsg, msgsize, curmsgs;
+} sgx_mq_attr_t;
+typedef struct {
+    uint8_t kind;  // SGX_IPC_*
+    bool unlinked; // ipc_unlink 済み（開いている口が閉じたら消える）
+    uint16_t refs; // 開いている口の数
+    char name[32];
+    uint32_t size;    // 共有メモリの大きさ / キューの 1 通の上限
+    uint32_t maxmsg;  // キュー
+    uint32_t curmsgs; // キューにたまっている数
+    int32_t value;    // セマフォの値 / ミューテックスの入れ子（0 = 空き）
+} sgx_ipc_info_t;
 
 struct sgx_api {
     uint16_t abi_major, abi_minor;
@@ -1083,7 +1141,7 @@ struct sgx_api {
     void (*bm_wrap_set)(unsigned x, unsigned w, unsigned off);
 
     // ==== ABI 4.10（2026-11-10）: モード 7 のページ切替ダブルバッファ ====
-    // bm_page_back: 表示していない面（2 枚目）を返す。初回に 64KB を確保して表示面を写す。
+    // bm_page_back: 表示していない面（2 枚目）を返す。初回に 320 x 高さ（64,000 / 76,800 B）を確保して表示面を写す。
     // 取れなければ NULL（そのときは bm_vram() に直に描く）。
     // bm_page_flip: 表裏をフレームの境目で入れ替える。戻ってきたら表示面が変わっている。
     // 呼び手は bm_page_back() を呼び直して、新しい後ろの面へ次のフレームを描く。
@@ -1500,6 +1558,96 @@ struct sgx_api {
     int (*ime_view_selected)(void);
     int (*ime_view_select)(int index);
     int (*ime_view_window)(void);
+    // ---- 5.36（2026-12-05、α3）: 画像の書き出し・EXIF・変形 ----
+    // gfx_image_save: 描く先 src（画像の番号・FB など）を path へ。kind は SGX_SAVE_*（負なら拡張子から:
+    // .png .jpg/.jpeg .gif .tif/.tiff .webp .bmp）。quality は JPEG・WebP の 1〜100（0 = 既定 90）、WebP の 101 は可逆。
+    // 画像の α は PNG・TIFF・WebP・BMP（32 ビット）に残し、GIF は 128 未満を透明に。戻り値 0 か負
+    int (*gfx_image_save)(int src, const char *path, int kind, int quality);
+    // gfx_image_exif: ファイルの EXIF（JPEG・TIFF・WebP・PNG の eXIf）。無ければ 0 を返して out->present = 0
+    int (*gfx_image_exif)(const char *path, sgx_exif_t *out);
+    // gfx_image_xform: 画像 src を変形した新しい画像の番号（元はそのまま）か負。op は SGX_XF_*:
+    // CROP は (a, b) から c x d、RESIZE は a x b（RGB555 は縮小が面積平均・拡大が双線形、CLUT は最近傍）、
+    // ORIENT は a = EXIF の向き 1〜8 を正しい向きに直す
+    int (*gfx_image_xform)(int src, unsigned op, int32_t a, int32_t b, int32_t c, int32_t d);
+    // ---- 5.37（2026-12-06、α4）: 共通ファイル選択ダイアログ ----
+    // 戻り値: 1 = 選んだ（out_path に絶対パス）、0 = ESC 等で取り消し、負 = -SGX_E*
+    int (*file_select)(const char *title, const char *start_dir,
+                       const char *exts, uint32_t flags, char *out_path,
+                       uint32_t out_size);
+    // ---- 5.39（2026-12-08、α4）: FB をモードに合わせたページの大きさで確保 ----
+    // fb_acquire と同じだが、1 ページの大きさを page_bytes で指定する（0 = 既定の
+    // RGB555 640x480x2 = 600KB）。モード 3（CLUT8）は 640x480 = 300KB、モード 4
+    // （CLUT4）は 640x480/2 = 150KB。確保済みの FB と大きさが違うときは失敗する
+    // （先に fb_release すること）。成功なら確保ページ数、失敗なら -SGX_ENOMEM。
+    int (*fb_acquire_ex)(unsigned pages, uint32_t page_bytes);
+    // ---- 5.40（2026-12-09、α4）: Shift_JIS（cp932）の 2 バイト文字を Unicode へ ----
+    // lead/trail が cp932 の 2 バイト文字なら Unicode（BMP）を返す。変換できなければ 0。
+    // 半角カナ（0xA1..0xDF）は呼び手が 0xFF61 + (b - 0xA1) で直す（この口は 2 バイトだけ）。
+    // 表はファイラーの sjis_tbl.c（フラッシュ）を共有する（アプリごとに 22KB を持たない）。
+    uint32_t (*sjis_to_ucs)(uint8_t lead, uint8_t trail);
+    // ---- 5.41（2026-12-12、α4）: 文字の選択と異体字 ----
+    // 文字選択ダイアログ。FB（モード 2・3・4・7）に ipa_mj で描く（GJ の字は Fonts.cfg の
+    // fallback）。ipa_mj をインストールしていなければ -SGX_ENOENT。
+    //   flags 0: 一覧（記号・ひらがな・カタカナ・漢字・GJ を Tab で替える）。cp のある所から始める
+    //            （0 なら漢字の頭）。異体字のある字は淡い黄色、V でその字の異体字へ。
+    //   SGX_CS_VARIANTS: cp の異体字だけを並べる（先頭は cp そのもの）。無ければ -SGX_ENOENT。
+    // 選んだ字（異体字なら基底の字 + セレクタ）を UTF-8 で out に書き（終わりに 0）、バイト数を返す。
+    // やめたら 0。描く先の状態（フォント・色など）は変わるので、呼び手は戻ったら描き直す。
+    int (*char_select)(const char *title, uint32_t cp, uint32_t flags,
+                       char *out, uint32_t out_size);
+    // 描く先 t のいまのフォント（gfx_font_file で開いたもの、インストールの索引）にある、
+    // cp の異体字のセレクタ（U+E0100.. など）を vs に並べる。戻り値は数（vs が NULL でも数える）。
+    // 索引の無いフォント・ROM のフォントは 0。
+    unsigned (*gfx_font_ivs)(int t, uint32_t cp, uint32_t *vs, unsigned max);
+
+    // ---- 5.42: POSIX IPC に倣う共有メモリ・メッセージキュー・セマフォ・ミューテックス ----
+    // プログラムをまたいで名前で開ける（名前は種類ごと、頭の '/' はあってもなくてもよい、31 字まで）。
+    // 戻り値の口（ハンドル）は正の数、誤りは -SGX_E*。口はプログラムが終わると閉じ、そのとき持っていた
+    // ミューテックスも返る。名前の付いたものは ipc_unlink まで残る。timeout_us: 0 = 待たない
+    // （取れなければ -SGX_ETIMEDOUT）、SGX_WAIT_FOREVER = いつまでも（止める頼みで止まる）。
+    // flags: SGX_IPC_CREAT（無ければ作る）・SGX_IPC_EXCL（あれば -SGX_EEXIST）。
+    // 共有メモリ: size は作るときだけ使う（2MB まで、0 で埋めてある）。mmap は無く、番地を返す。
+    // 番地は PSRAM のキャッシュを通らない窓（どのタスクからも同じ中身に見える）。
+    int (*ipc_shm_open)(const char *name, uint32_t flags, uint32_t size);
+    void *(*ipc_shm_addr)(int h, uint32_t *size);
+    // メッセージキュー: maxmsg（0 = 10、256 まで）x msgsize（0 = 256、8192 まで）、合わせて 256KB まで。
+    // prio は 0〜31。受け取りは優先度の高い順、同じなら先に来た順。size は msgsize 以上。受けた長さを返す
+    int (*ipc_mq_open)(const char *name, uint32_t flags, uint32_t maxmsg,
+                       uint32_t msgsize);
+    int (*ipc_mq_send)(int h, const void *msg, uint32_t len, unsigned prio,
+                       uint32_t timeout_us);
+    int (*ipc_mq_receive)(int h, void *buf, uint32_t size, unsigned *prio,
+                          uint32_t timeout_us);
+    int (*ipc_mq_getattr)(int h, sgx_mq_attr_t *a);
+    // セマフォ: name が NULL なら名前の無いもの（閉じると消える）。値は 32767 まで
+    int (*ipc_sem_open)(const char *name, uint32_t flags, uint32_t value);
+    int (*ipc_sem_wait)(int h, uint32_t timeout_us);
+    int (*ipc_sem_post)(int h);
+    int (*ipc_sem_getvalue)(int h);
+    // ミューテックス: 取ったタスクだけが返せる（ほかは -SGX_EPERM）。同じタスクは入れ子で取れる。
+    // 優先度の貸し出しは無い。name が NULL なら名前の無いもの
+    int (*ipc_mutex_open)(const char *name, uint32_t flags);
+    int (*ipc_mutex_lock)(int h, uint32_t timeout_us);
+    int (*ipc_mutex_unlock)(int h);
+    int (*ipc_close)(int h);
+    int (*ipc_unlink)(int kind, const char *name); // kind 0 = どの種類でも
+    // 名前の表の写し（ipcs）。全部の数を返し、max までを out に書く
+    int (*ipc_list)(sgx_ipc_info_t *out, unsigned max);
+};
+#define SGX_CS_VARIANTS 1u // 5.41: char_select で cp の異体字だけを並べる
+// 5.36: gfx_image_load の fmt に足す印
+#define SGX_GFX_LOAD_NO_ORIENT 0x100u
+enum { SGX_SAVE_PNG = 0, SGX_SAVE_JPEG = 1, SGX_SAVE_GIF = 2, SGX_SAVE_TIFF = 3, SGX_SAVE_WEBP = 4,
+       SGX_SAVE_BMP = 5 };
+enum {
+    SGX_XF_ROT90 = 0,  // 時計回りに 90 度
+    SGX_XF_ROT180 = 1,
+    SGX_XF_ROT270 = 2, // 時計回りに 270 度
+    SGX_XF_FLIP_H = 3, // 左右反転
+    SGX_XF_FLIP_V = 4, // 上下反転
+    SGX_XF_CROP = 5,
+    SGX_XF_RESIZE = 6,
+    SGX_XF_ORIENT = 7
 };
 #define SGX_IME_SMALL_N 5 // 5.35: ふだんの候補の窓の数
 #define SGX_IME_BIG_N 16  // 5.35: 大きな窓の 1 ページ（2 列 x 8 行）
