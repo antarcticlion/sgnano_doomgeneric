@@ -880,6 +880,29 @@ float __wrap__strtof_r(struct _reent *r, const char *s, char **end) {
     (void)r;
     return sgx->strtof(s, end);
 }
+// float から double への変換（2026-12-18）。表（sgx_dfuncs.inc）に無く、libgcc では倍精度の足し算と同じ
+// 部品（_arm_addsubdf3.o、約 900 B）にあるので、printf に float を渡すだけで足し算まで入っていた。
+// ビットの組み替えだけで済む（非正規化数は正規化し、NaN は静かな NaN にする。ホストの cast と 7,700 万通りで一致）
+uint64_t __aeabi_f2d(uint32_t f);
+uint64_t __extendsfdf2(uint32_t f) __attribute__((alias("__aeabi_f2d")));
+uint64_t __aeabi_f2d(uint32_t f) {
+    const uint64_t s = ((uint64_t)(f >> 31)) << 63;
+    int e = (int)((f >> 23) & 0xFFu);
+    uint32_t m = f & 0x7FFFFFu;
+    if ((e == 0xFF)) {
+        return (((s | 0x7FF0000000000000ull) | ((uint64_t)m << 29)) |
+                (m ? 0x0008000000000000ull : 0u));
+    }
+    if ((e == 0)) {
+        if ((!m))
+            return s;
+        const int sh = (__builtin_clz(m) - 8);
+        m = ((m << sh) & 0x7FFFFFu);
+        e = (1 - sh);
+    }
+    return ((s | ((uint64_t)(e + 896) << 52)) | ((uint64_t)m << 29));
+}
+
 void sgx_libc_init(const sgx_api_t *api) {
     __sgx_dtab = 0;
     if (((((api->abi_major >= 2u) || (api->abi_minor >= 1u)) &&
