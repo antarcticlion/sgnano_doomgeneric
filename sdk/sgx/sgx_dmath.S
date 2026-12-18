@@ -25,3 +25,6 @@ __wrap_\name:
 #define SGX_DF(n) sgx_df n, SGX_DF_IDX ; .set SGX_DF_IDX, SGX_DF_IDX + 1 ;
     .set SGX_DF_IDX, 0
 #include "sgx_dfuncs.inc"
+// C の関数（文字列・64 ビットの割り算・単精度の三角関数・ヒープ）も同じ形で（ABI 5.49、2026-12-19）
+#define SGX_DFR(n) SGX_DF(n)
+#include "sgx_cfuncs.inc"

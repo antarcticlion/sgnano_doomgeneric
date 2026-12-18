@@ -10,7 +10,7 @@
 - MOVW / MOVT の絶対番地（R_ARM_THM_MOVW_ABS_NC など）があれば止める（表は 32 ビットの語だけ。-mpure-code などを使わないこと）
 - ファイル = 像（image_size バイト）+ 表（reloc_count 個の 32 ビット、像の頭からのバイトの位置）。見出しの reloc_count を書き込む
 """
-import struct, sys
+import os, re, struct, sys
 
 R_ARM_ABS32, R_ARM_TARGET1 = 2, 38
 BAD = {43: "R_ARM_MOVW_ABS_NC", 44: "R_ARM_MOVT_ABS", 47: "R_ARM_THM_MOVW_ABS_NC", 48: "R_ARM_THM_MOVT_ABS"}
@@ -19,6 +19,9 @@ HDR_RELOC_COUNT = 68                       # sgx_header_t の reloc_count の位
 HDR_ABI_MINOR = 6                          # sgx_header_t の abi_minor の位置（16 ビット）
 # SDK の部品の名前と、その部品が要る ABI の版（minor）。部品が像に残れば見出しの版を上げる
 NEED_MINOR = {b"__wrap_strtod": 48, b"__wrap_strtof": 48, b"__wrap__strtod_r": 48, b"__wrap__strtof_r": 48}
+# ファームの C の関数（include/sgx_cfuncs.inc）の飛び先は 5.49 から（2026-12-19）
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "include", "sgx_cfuncs.inc"), encoding="utf-8") as _f:
+    NEED_MINOR.update({b"__wrap_" + n.encode(): 49 for n in re.findall(r"^SGX_DFR?\((\w+)\)", _f.read(), re.M)})
 
 
 def main():

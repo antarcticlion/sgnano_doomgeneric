@@ -20,7 +20,7 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    48 // 5.48（2026-12-18、α4）: 文字列から浮動小数点へ strtod / strtof（ファームの版）
+    49 // 5.49（2026-12-19、α4）: double_funcs の表の続きに C の関数（sgx_cfuncs.inc）。5.48 = strtod / strtof
         // 5.47（2026-12-15、α4）: cpu_guess に 68000 を追加
         // 5.46（2026-12-15、α4）: cpu_guess に Z80（CP/M-80 の .COM）を追加
         // 5.45（2026-12-15、α4）: プログラムバイナリの CPU 判別（cpu_guess）

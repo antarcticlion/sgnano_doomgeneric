@@ -26,9 +26,13 @@ function(sgx_add_program target)
     # LIBS を先に置く（libmp3lame.a の中の powf / log10f を、あとの -lm で解決するため）
     target_link_libraries(${target} PRIVATE ${P_LIBS} m c gcc)
     # 倍精度の計算をファームの DCP の版へ（sgx_dmath.S、ABI 1.1、2026-10-25）。並びは include/sgx_dfuncs.inc
+    # C の関数（ABI 5.49、2026-12-19）は include/sgx_cfuncs.inc
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${SGX_SDK_DIR}/include/sgx_dfuncs.inc ${SGX_SDK_DIR}/include/sgx_cfuncs.inc)
     file(STRINGS ${SGX_SDK_DIR}/include/sgx_dfuncs.inc _sgx_df REGEX "^SGX_DF\\(")
-    foreach(_l ${_sgx_df})
-        string(REGEX REPLACE "^SGX_DF\\(([A-Za-z0-9_]+)\\).*" "\\1" _n "${_l}")
+    file(STRINGS ${SGX_SDK_DIR}/include/sgx_cfuncs.inc _sgx_cf REGEX "^SGX_DFR?\\(")
+    foreach(_l ${_sgx_df} ${_sgx_cf})
+        string(REGEX REPLACE "^SGX_DFR?\\(([A-Za-z0-9_]+)\\).*" "\\1" _n "${_l}")
         target_link_options(${target} PRIVATE -Wl,--wrap=${_n})
     endforeach()
     # 文字列から浮動小数点へはファームの版（ABI 5.48、sgx_libc.c の __wrap_*。2026-12-18）。各 SGX が
