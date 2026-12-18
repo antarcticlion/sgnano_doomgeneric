@@ -392,24 +392,20 @@ static void free_unlocked(void *q) {
 // 切り分け用（2026-11-06）: sgx_heap_trace_min を 0 より大きくすると、その大きさ以上の malloc を呼び出しの道筋つきでログへ出す
 // （C++ のプログラムなら巻き戻しの表から番地を拾う。番地は像の頭からの位置で出すので、nm の値と比べられる）
 uint32_t sgx_heap_trace_min;
-#include <unwind.h>
 extern char __sgx_image_size[];
 struct heap_bt {
     uintptr_t pc[8];
     unsigned n;
 };
-static _Unwind_Reason_Code heap_bt_cb(struct _Unwind_Context *c, void *a) {
-    struct heap_bt *b = a;
-    if ((b->n >= 8u))
-        return _URC_END_OF_STACK;
-    b->pc[(b->n++)] = (uintptr_t)_Unwind_GetIP(c);
-    return _URC_NO_REASON;
-}
+// 呼び出しの道筋は sgx_heap_bt.c（巻き戻しの表を読む）を一緒に組んだときだけ（2026-12-18）。ここで
+// _Unwind_Backtrace を呼ぶと、malloc を使うすべての SGX に libgcc の巻き戻し（約 4KB）が入った
+__attribute__((weak)) unsigned sgx_heap_backtrace(uintptr_t *pc, unsigned max);
 extern const sgx_header_t sgx_header;
 static void heap_trace(size_t n, void *p) {
     struct heap_bt b;
     b.n = 0;
-    (void)_Unwind_Backtrace(heap_bt_cb, (&b));
+    if (sgx_heap_backtrace)
+        b.n = sgx_heap_backtrace(b.pc, 8u);
     const uintptr_t base = (uintptr_t)(&sgx_header);
     char line[200];
     int k = snprintf(line, sizeof line,
