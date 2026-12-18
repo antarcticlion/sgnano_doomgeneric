@@ -107,8 +107,13 @@ void sg_host_push_key(int key) {
 static void *sgc_alloc(size_t n) { return malloc(n ? n : 1u); }
 static void sgc_free(void *p) { free(p); }
 #else
-static void *sgc_alloc(size_t n) { return sgx->psram_alloc((uint32_t)(n ? n : 1u), 4u); }
-static void sgc_free(void *p) { if (p) sgx->psram_free(p); }
+// SDK の malloc（psram_alloc は 1 本 48 個まで。窓 1 枚で 2 つ取るので 24 枚で尽きた。2026-12-18）
+static void *sgc_alloc(size_t n) {
+    return malloc((n ? n : 1u));
+}
+static void sgc_free(void *p) {
+    free(p);
+}
 #endif
 
 // ---- UTF-8 デコード & 全角幅判定 ----
