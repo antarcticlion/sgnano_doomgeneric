@@ -857,6 +857,29 @@ enum {
     SGX_DF_COUNT
 };
 const void *const *__sgx_dtab;
+
+// 文字列から浮動小数点へ（ABI 5.48、2026-12-18）: --wrap（sgx.cmake）でファームの newlib の版へ。
+// 各 SGX が strtod・mprec・gdtoa（約 10KB）を持たないため。5.48 より前のファームはプログラムの
+// abi_minor で読み込みを断るので、表の口はいつもある
+struct _reent;
+double __wrap_strtod(const char *s, char **end);
+float __wrap_strtof(const char *s, char **end);
+double __wrap__strtod_r(struct _reent *r, const char *s, char **end);
+float __wrap__strtof_r(struct _reent *r, const char *s, char **end);
+double __wrap_strtod(const char *s, char **end) {
+    return sgx->strtod(s, end);
+}
+float __wrap_strtof(const char *s, char **end) {
+    return sgx->strtof(s, end);
+}
+double __wrap__strtod_r(struct _reent *r, const char *s, char **end) {
+    (void)r;
+    return sgx->strtod(s, end);
+}
+float __wrap__strtof_r(struct _reent *r, const char *s, char **end) {
+    (void)r;
+    return sgx->strtof(s, end);
+}
 void sgx_libc_init(const sgx_api_t *api) {
     __sgx_dtab = 0;
     if (((((api->abi_major >= 2u) || (api->abi_minor >= 1u)) &&

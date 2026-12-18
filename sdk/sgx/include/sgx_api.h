@@ -20,7 +20,8 @@
 
 #define SGX_ABI_MAJOR 5
 #define SGX_ABI_MINOR                                                          \
-    47 // 5.47（2026-12-15、α4）: cpu_guess に 68000 を追加
+    48 // 5.48（2026-12-18、α4）: 文字列から浮動小数点へ strtod / strtof（ファームの版）
+        // 5.47（2026-12-15、α4）: cpu_guess に 68000 を追加
         // 5.46（2026-12-15、α4）: cpu_guess に Z80（CP/M-80 の .COM）を追加
         // 5.45（2026-12-15、α4）: プログラムバイナリの CPU 判別（cpu_guess）
         // 5.44（2026-12-14、α4）: ドライブの総容量・空き容量・FS 種別（drive_stat）
@@ -1705,6 +1706,12 @@ struct sgx_api {
     // data は len バイト以上読めること。
     // CPU とメモリを読むだけ（データは書き換えない）。len が 2 未満なら UNKNOWN。
     int (*cpu_guess)(const void *data, uint32_t len);
+
+    // ---- 5.48（2026-12-18、α4）: 文字列から浮動小数点へ ----
+    // C の strtod / strtof と同じ（ファームの newlib の版）。SDK は --wrap でこちらへ向け、各 SGX が
+    // strtod・mprec・gdtoa（約 10KB）を持たないようにする。errno は呼び手の errno には反映しない
+    double (*strtod)(const char *s, char **end);
+    float (*strtof)(const char *s, char **end);
 };
 #define SGX_CS_VARIANTS 1u // 5.41: char_select で cp の異体字だけを並べる
 // 5.36: gfx_image_load の fmt に足す印

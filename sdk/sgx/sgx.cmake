@@ -13,7 +13,9 @@ function(sgx_add_program target)
         set(P_STACK 0)
     endif()
     add_executable(${target} ${P_SOURCES} ${SGX_SDK_DIR}/sgx_crt0.c ${SGX_SDK_DIR}/sgx_libc.c ${SGX_SDK_DIR}/sgx_dmath.S)
-    set_target_properties(${target} PROPERTIES SUFFIX ".elf" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/sgx)
+    # sgx_link.py（像の書き出し）を直したら結び直す（見出しの版の上げ方などが変わるため。2026-12-18）
+    set_target_properties(${target} PROPERTIES SUFFIX ".elf" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/sgx
+                          LINK_DEPENDS ${SGX_SDK_DIR}/sgx_link.py)
     target_include_directories(${target} PRIVATE ${SGX_SDK_DIR}/include ${P_INCLUDES})
     target_compile_definitions(${target} PRIVATE SGX_APP_NAME="${P_NAME}" SGX_APP_FLAGS=${P_FLAGS}u SGX_APP_STACK=${P_STACK}u ${P_DEFINES})
     target_compile_options(${target} PRIVATE -O2 -ffunction-sections -fdata-sections -fno-common ${P_OPTIONS})
@@ -27,6 +29,11 @@ function(sgx_add_program target)
     file(STRINGS ${SGX_SDK_DIR}/include/sgx_dfuncs.inc _sgx_df REGEX "^SGX_DF\\(")
     foreach(_l ${_sgx_df})
         string(REGEX REPLACE "^SGX_DF\\(([A-Za-z0-9_]+)\\).*" "\\1" _n "${_l}")
+        target_link_options(${target} PRIVATE -Wl,--wrap=${_n})
+    endforeach()
+    # 文字列から浮動小数点へはファームの版（ABI 5.48、sgx_libc.c の __wrap_*。2026-12-18）。各 SGX が
+    # strtod・mprec・gdtoa（約 10KB）を持たないように。sscanf の %f も _strtod_r を通る
+    foreach(_n strtod strtof _strtod_r _strtof_r)
         target_link_options(${target} PRIVATE -Wl,--wrap=${_n})
     endforeach()
     # C++ の例外の置き場を SRAM へ（sgx_libc.c。PSRAM では libsupc++ の参照の数の不可分の命令が効かない。2026-11-06）
