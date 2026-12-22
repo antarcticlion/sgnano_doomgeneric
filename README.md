@@ -88,6 +88,8 @@ build/sgx/doom.map   リンクの地図
 設定（`default.cfg`・`doomgenericdoom.cfg`）は `S:/SystemSettings/DoomSettings/`（Doom II の形は
 `Doom2Settings/`）に残ります。セーブは WAD のフォルダの `.savegame/` です。
 
+いまの `sdk/sgx`（ABI 5.51）で組んだ `DOOM.SGX` は、SGX ABI 5.51 以上のファーム（α4 `alpha4-2026.12` 以降）で読み込めます。
+
 音は、ファームが SGX ABI 5.5 以降なら OPL2（YM3812）の BGM、それより前ならシーケンサーで鳴ります。
 効果音は PCM です。画面はモード 7（320x200x8）です。
 
@@ -96,7 +98,7 @@ build/sgx/doom.map   リンクの地図
 ```text
 apps/doom/                  sgnano のつなぎ（画面・キー・ファイル・音・読み込みの表示）
 third_party/doomgeneric/    doomgeneric（GPL-2.0、手直しは SGNANO_PATCHES.md）
-sdk/sgx/                    sgnano の SGX SDK（MIT。ABI 5.11 で同期）
+sdk/sgx/                    sgnano の SGX SDK（MIT。ABI 5.51 で同期）
 cmake/                      arm-none-eabi の toolchain
 docs/                       ビルドの詳しい話・SGX ABI の入口
 scripts/                    build.sh・check_sgx.py

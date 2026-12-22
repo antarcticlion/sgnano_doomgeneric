@@ -9,7 +9,7 @@ sgnano の外部実行ファイル（`.sgx`）は、ファームのシンボル�
 - [`sdk/sgx/sgx_link.py`](../sdk/sgx/sgx_link.py): ELF から `.sgx`（像 + 再配置の表）を作る
 
 sgnano の開発ツリーには、ABI 5.2（2026-11-11）時点の詳しい文書 `docs/sgx_abi.md` があります。
-このリポジトリの SDK は ABI 5.11（2026-11-17）で、**5.2 より後ろに足した口**（OPL2 の
+このリポジトリの SDK は ABI 5.51（2026-12-23 に同期）で、**5.2 より後ろに足した口**（OPL2 の
 `music_play_mem` など）も含みます。食い違ったら `sgx_api.h` を見てください。
 
 ## DOOM.SGX が使う決まり
